@@ -1,16 +1,18 @@
 <!doctype html>
 <meta charset="utf-8">
 <title>Flight Simulator</title>
-<meta name="claude:search" content="A 3D browser flight simulator of a light single-engine airplane. Take off, fly over hills and lakes, and land on a runway using keyboard, gamepad or touch, with cockpit instruments and chase view.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <style>
 :root{color-scheme:dark;--ink:#fff;--panel:rgba(16,24,32,.78);--amber:#ffbf3c}
-html,body{margin:0;height:100%;overflow:hidden;background:#87a9c9;color:var(--ink);font:14px/1.5 system-ui,sans-serif;touch-action:none;user-select:none}
-canvas{position:fixed;inset:0;display:block}
+html,body{margin:0;width:100%;height:100%;min-height:480px;overflow:hidden;background:#87a9c9;color:var(--ink);font:14px/1.5 system-ui,sans-serif;touch-action:none;user-select:none}
+canvas{position:fixed;inset:0;display:block;width:100%;height:100%}
+#gl{z-index:0}
+#hud{z-index:1;pointer-events:none}
+#bar,#msg,#pad,#thr,#help{z-index:2}
 #help,#msg{position:fixed;left:50%;transform:translateX(-50%);background:var(--panel);border-radius:6px;padding:14px 18px;box-sizing:border-box}
 #help{top:50%;translate:0 -50%;width:min(440px,92vw);max-height:88%;overflow:auto}
 h1{font-size:20px;margin:0 0 8px}dt{float:left;clear:left;width:130px;color:var(--amber)}dd{margin:0 0 0 135px}
-button{font:inherit;background:var(--panel);color:var(--ink);border:1px solid #8aa;border-radius:4px;padding:6px 10px}
+button{font:inherit;background:var(--panel);color:var(--ink);border:1px solid #8aa;border-radius:4px;padding:6px 10px;cursor:pointer}
 #help button{background:var(--amber);color:#111;border:0;margin:10px 8px 0 0}
 #msg{top:64px;text-align:center;display:none;width:max-content;max-width:92vw}
 #bar{position:fixed;top:calc(6px + env(safe-area-inset-top,0px));right:6px;display:flex;gap:4px}
@@ -28,8 +30,29 @@ button{font:inherit;background:var(--panel);color:var(--ink);border:1px solid #8
 <button id="go">Start on runway</button><button id="app">Practice landing</button></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
-const T=THREE,$=i=>document.getElementById(i),V=(x,y,z)=>new T.Vector3(x,y,z),cl=(v,a,b)=>Math.max(a,Math.min(b,v));
-const R=new T.WebGLRenderer({canvas:$('gl'),antialias:true,logarithmicDepthBuffer:true});
+const $=i=>document.getElementById(i);
+function showFatal(text){
+  const m=$('msg');
+  m.textContent=text;
+  m.style.display='block';
+  m.style.top='16px';
+}
+window.addEventListener('error',e=>{
+  if(e&&e.message)showFatal('Error: '+e.message);
+});
+</script>
+<script>
+if(!window.THREE){
+  showFatal('Three.js failed to load. Check network or content-blocker settings.');
+}else{
+const T=THREE,V=(x,y,z)=>new T.Vector3(x,y,z),cl=(v,a,b)=>Math.max(a,Math.min(b,v));
+let R;
+try{
+  R=new T.WebGLRenderer({canvas:$('gl'),antialias:true,logarithmicDepthBuffer:true});
+}catch(err){
+  showFatal('WebGL could not start in this browser/frame: '+err.message);
+  throw err;
+}
 const scene=new T.Scene(),cam=new T.PerspectiveCamera(65,1,.5,150000),sky=0x9dbbd6;
 scene.background=new T.Color(sky);scene.fog=new T.FogExp2(sky,.000038);
 const hemi=new T.HemisphereLight(0xcfe4ff,0x4a4433,.4);scene.add(hemi);
@@ -72,7 +95,7 @@ const x=(hash(k,1+t*30)-.5)*30000,z=(hash(k,2+t*30)-.5)*30000,h=ground(x,z);o.po
 return h>-5&&h<500-t*250&&!clear(x,z)&&noise(x/900+t*5,z/900)>.5&&tint(hue,.45,.18,k)}));
 scatter(new T.DodecahedronGeometry(9,0),pbr(0x7a736a,.95,0,{flatShading:true}),7000,k=>{const x=(hash(k,61)-.5)*60000,z=(hash(k,62)-.5)*60000,h=ground(x,z);
 o.position.set(x,h,z);o.rotation.set(k,k*2,0);o.scale.set(1+hash(k,63)*2,.6+hash(k,64),1+hash(k,65)*2);return h>350});
-// procedural facades: one canvas for colour, one for lit windows
+
 function facade(cols,rows){const a=document.createElement('canvas'),b=document.createElement('canvas');a.width=b.width=64;a.height=b.height=128;
 const p=a.getContext('2d'),q=b.getContext('2d');p.fillStyle='#fff';p.fillRect(0,0,64,128);q.fillStyle='#000';q.fillRect(0,0,64,128);
 for(let i=0;i<cols;i++)for(let j=0;j<rows;j++){const x=i*64/cols+2,y=j*128/rows+3,w=64/cols-4,h=128/rows-6;p.fillStyle='#34465a';p.fillRect(x,y,w,h);if(hash(i+cols,j)>.5){q.fillStyle=hash(j,i)>.2?'#ffcf80':'#cfe4ff';q.fillRect(x,y,w,h)}}
@@ -110,7 +133,7 @@ const glass=emit(pbr(0x2f4a63,.06,.9),0xffd9a0,.8);
 box(60,18,620,0xd5d8dc,500,9,-250);box(61,6,600,glass,499,11,-250);box(70,2,640,0x8c9096,498,19,-250);
 for(let i=0;i<7;i++){const z=-510+i*90;box(55,4,6,0xb8bcc2,442,6,z);box(3,5,3,0x666a70,418,2.5,z)}
 box(10,60,10,0xd8d4c8,470,30,230);box(18,8,18,glass,470,64,230);box(20,1.5,20,0xc8372d,470,69,230);
-for(let i=0;i<6;i++){const z=450+i*0,x=190+i*62;box(52,14,50,0x9a9fa6,x,7,z);const roof=new T.Mesh(new T.CylinderGeometry(26,26,50,20,1,false,-Math.PI/2,Math.PI),mat(0x6f767e));
+for(let i=0;i<6;i++){const z=450,x=190+i*62;box(52,14,50,0x9a9fa6,x,7,z);const roof=new T.Mesh(new T.CylinderGeometry(26,26,50,20,1,false,-Math.PI/2,Math.PI),mat(0x6f767e));
 roof.rotation.x=-Math.PI/2;roof.scale.z=.35;roof.position.set(x,14,z);scene.add(roof);box(40,11,1,0x2a2f36,x,5.5,z-25.4)}
 for(let i=0;i<4;i++){const t=new T.Mesh(new T.CylinderGeometry(14,14,12,20),mat(0xe4e4e0));t.position.set(220+i*36,6,-1150);scene.add(t)}
 box(120,12,60,0xa8795a,420,6,-1150);box(150,1,90,0x77797d,420,.5,-1060);
@@ -149,7 +172,7 @@ const hard=[V(-7.2,-.4,1.4),V(7.2,-.4,1.4),V(0,0,-7),V(0,0,6),V(0,3,6.8),V(0,-.9
 const camQ=new T.Quaternion();
 halo([V(-7.5,-.45,1.2)],0xff2020,10,.4,plane);halo([V(7.5,-.45,1.2)],0x20ff60,10,.4,plane);
 const spot=new T.SpotLight(0xfff2d8,0,700,.3,.6,1);scene.add(spot,spot.target);
-for(let i=0;i<8;i++){const p=plane.clone(),big=i<5,k=big?2.4:1;p.scale.setScalar(k);p.position.set(big?385:230,1.49*k,big?-510+i*90+ (i>2?90:0):-780+i*65);p.rotation.y=big?-Math.PI/2:Math.PI/2;scene.add(p)}
+for(let i=0;i<8;i++){const p=plane.clone(),big=i<5,k=big?2.4:1;p.scale.setScalar(k);p.position.set(big?385:230,1.49*k,big?-510+i*90+(i>2?90:0):-780+i*65);p.rotation.y=big?-Math.PI/2:Math.PI/2;scene.add(p)}
 
 let s,keys={},view=1,paused=true,stick={x:0,y:0},touch=false;
 function reset(landing){s={p:V(0,landing?150:1.49,landing?3300:700),v:V(0,landing?-3.7:0,landing?-70:0),q:new T.Quaternion(),w:V(0,0,0),
@@ -222,7 +245,7 @@ s.thr=cl(s.thr+key('KeyW','KeyS')*dt*.5,0,1);if(key('KeyW','KeyS'))$('thr').valu
 s.trim=cl(s.trim+key('BracketRight','BracketLeft')*dt*.04,-.1,.15);s.brake=!!keys.KeyB}
 
 const hc=$('hud'),h=hc.getContext('2d');let W_,H_,dpr,D,PH,narrow;
-function size(){W_=innerWidth;H_=innerHeight;dpr=Math.min(devicePixelRatio,1.5);R.setPixelRatio(dpr);R.setSize(W_,H_);cam.aspect=W_/H_;
+function size(){W_=Math.max(1,innerWidth);H_=Math.max(1,innerHeight);dpr=Math.min(devicePixelRatio||1,1.5);R.setPixelRatio(dpr);R.setSize(W_,H_);cam.aspect=W_/H_;cam.updateProjectionMatrix();
 narrow=W_<700;D=narrow?Math.min(112,(W_-8)/3):Math.min(150,(W_-16)/6,H_*.3);PH=(narrow?2:1)*D+34;cam.setViewOffset(W_,H_,0,PH*.4,W_,H_);
 hc.width=W_*dpr;hc.height=H_*dpr;hc.style.width=W_+'px';hc.style.height=H_+'px';$('pad').style.bottom=$('thr').style.bottom=PH+10+'px'}
 onresize=size;size();
@@ -261,7 +284,6 @@ const lamps=[[s.gear?'GEAR ▼':'GEAR ▲',s.gear?'#3d6':'#fb3'],['FLAPS '+s.fla
 s.stall?['STALL','#f43']:s.air&&agl<600&&vs<-2000?['PULL UP','#f43']:paused?['PAUSED','#fb3']:s.brake?['BRAKE','#fb3']:['G '+s.g.toFixed(1),'#eee']];
 const lw=Math.min(90,W_/5);lamps.forEach(([t,c],i)=>txt(t,W_/2+(i-2)*lw,H_-PH+14,narrow?10:12,c))}
 
-// time of day: sky, sun, reflections and lamp strength
 const times=[{sky:0x9dbbd6,top:0x3a6fb5,sun:0xfff0d0,si:1.7,y:.7,hemi:.4,em:.05,n:0},{sky:0xd48a66,top:0x28335e,sun:0xff8a3c,si:1.3,y:.12,hemi:.3,em:.8,n:.6},{sky:0x0c1424,top:0x02040b,sun:0x8aa4d8,si:.25,y:.5,hemi:.12,em:1.2,n:1}];
 const pm=new T.PMREMGenerator(R);let tm=0,envRT;
 const stars=new T.Points(new T.BufferGeometry().setFromPoints(Array.from({length:1500},(_,k)=>V(hash(k,71)-.5,hash(k,72)*.5,hash(k,73)-.5).normalize().multiplyScalar(90000))),new T.PointsMaterial({color:0xffffff,size:1.6,sizeAttenuation:false,fog:false}));stars.frustumCulled=false;scene.add(stars);
@@ -287,4 +309,5 @@ exhaust.emissiveIntensity=s.thr*(.6+2*times[tm].n);stars.position.copy(cam.posit
 spot.intensity=s.gear?2.5*times[tm].n:0;spot.position.set(0,-.8,-7).applyQuaternion(s.q).add(s.p);spot.target.position.set(0,-14,-120).applyQuaternion(s.q).add(s.p);
 R.render(scene,cam);hud()}
 requestAnimationFrame(frame);
+}
 </script>
